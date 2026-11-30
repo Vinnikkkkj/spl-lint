@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "splunk-detection-toolkit"
 version = "0.1.0"
-description = "Linter de SPL e biblioteca de detecções com dados fictícios"
+description = "Linter de SPL para buscas salvas e alertas do Splunk"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }

@@ -1,33 +1,46 @@
 # splunk-detection-toolkit
 
-Duas coisas que se completam, para quem escreve detecções no Splunk:
+**`spl-lint`**: um linter de SPL para buscas salvas e alertas do Splunk. Ele acha problemas de performance, de agendamento e de lógica de alerta antes que virem incidente.
 
-1. **`spl-lint`**: um linter de SPL para buscas salvas e alertas. Acha problemas de performance, de agendamento e de lógica de alerta antes que virem incidente.
-2. **Biblioteca de detecções**: exemplos de SPL com lógica explicada, técnica MITRE ATT&CK, falsos positivos e ajustes. Cada exemplo passa no próprio linter.
+- Python puro, sem dependências. Precisa de Python 3.9 ou superior.
+- Lê uma busca avulsa ou o JSON da REST do Splunk com todas as suas buscas salvas.
+- Devolve achados por severidade, com a explicação e a correção sugerida, mais uma nota de 0 a 100.
+- Retorna código de saída `1` quando há achado de severidade alta, o que serve para CI.
 
-> **Tudo aqui é fictício.** Índices (`ex_auth`, `ex_app`), hosts (`host-01`), usuários (`u01`) e IPs (faixas reservadas RFC 5737) não existem em lugar nenhum. Veja o [CONTRIBUTING](CONTRIBUTING.md).
-
-## spl-lint
-
-Python puro, sem dependências. Precisa de Python 3.9 ou superior.
+## Uso
 
 ```bash
 pip install -e .
 
-spl-lint --spl "index=* | join host [ search index=b ]"
+spl-lint --spl "index=* | tscollect namespace=x" --min-severity high
+```
+
+```
+spl  nota 50/100
+  [high] C004 Uso de tscollect: A SPL chama tscollect.
+        correção: Remover; o Cloud rejeita tscollect em busca agendada.
+  [high] C005 index=* na busca: A SPL usa index=*.
+        correção: Listar os índices necessários (index=a OR index=b).
+```
+
+Para auditar todas as buscas de um ambiente, exporte o JSON da REST e passe os arquivos:
+
+```bash
 spl-lint --saved-searches saved_searches.json --macros macros.json --min-severity medium
 ```
 
-O código de saída é `1` se houver algum achado de severidade alta, o que serve para CI.
-
-`saved_searches.json` e `macros.json` são a saída da REST do Splunk:
+Os dois arquivos são a saída destes endpoints:
 
 ```
 /servicesNS/-/-/saved/searches?output_mode=json&count=0
 /servicesNS/-/-/configs/conf-macros?output_mode=json&count=0
 ```
 
-### Regras
+Com `--macros`, o linter expande as macros antes de analisar, então uma macro que esconde um `index=*` é pega. Sem esse arquivo, macros desconhecidas viram o achado Q007.
+
+Também funciona como módulo: `python -m spl_lint --spl "..."`.
+
+## Regras
 
 | ID | Severidade | O que acha |
 |---|---|---|
@@ -52,30 +65,17 @@ O código de saída é `1` se houver algum achado de severidade alta, o que serv
 | Q007 | alta | Macro inexistente |
 | Q008 | alta | Cron inválido |
 
-O parser respeita aspas, crases e subsearches aninhados, expande macros com argumentos e interpreta cron de 5 campos. A nota final vai de 0 a 100, descontando por severidade.
+A nota começa em 100 e perde 25 pontos por achado de severidade alta, 10 por média e 3 por baixa.
 
 As regras `C*` seguem os requisitos de `savedsearches.conf` para apps privados no Splunk Cloud, descritos na [página cloud-ready do Splunk](https://dev.splunk.com/enterprise/docs/planapps/cloudready/): no máximo 12 execuções por hora, intervalo mínimo de 5 minutos, sem busca em tempo real, `earliest` e `latest` obrigatórios, sem `tscollect` e sem `index=*`. Elas valem para buscas que você empacota em um app; uma busca criada direto pela interface não passa por esse crivo.
 
-## Detecções
+## Como funciona
 
-| # | Detecção | MITRE ATT&CK |
-|---|---|---|
-| [01](detections/01-login-falho-forca-bruta/) | Login falho em volume | T1110 Brute Force |
-| [02](detections/02-pico-de-erros/) | Pico de erros 5xx por serviço | (observabilidade) |
-| [03](detections/03-baseline-desvio-padrao/) | Baseline por desvio padrão | T1078, sinal de apoio |
-| [04](detections/04-login-impossivel-viagem/) | Login com viagem impossível | T1078 Valid Accounts |
-
-Cada pasta tem `detection.spl` (a busca) e `README.md` (objetivo, lógica linha a linha, agendamento, falsos positivos e ajustes).
-
-## Dados de teste
-
-`sample-data/` traz dois CSVs sintéticos com um cenário embutido para cada detecção. Para regenerar:
-
-```bash
-python tools/gen_sample_data.py
-```
-
-A semente é fixa, então a saída é sempre a mesma.
+- O parser divide o pipeline respeitando aspas, crases e subsearches aninhados, e analisa cada subsearch também.
+- As macros são expandidas com argumentos e com profundidade limitada, para não entrar em laço.
+- O cron de 5 campos é interpretado (listas, intervalos, passos e nomes de dia e mês) para calcular execuções por hora e o menor intervalo entre execuções.
+- A janela de tempo relativa (`-24h@h`, `-1d@d`, `rt-5m`) vira segundos para comparar com o cron.
+- A REST do Splunk devolve booleanos JSON em vez de texto, e o linter aceita os dois.
 
 ## Testes
 
@@ -84,12 +84,14 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Os testes cobrem o parser, o cron, as macros, cada regra, a CLI e o gerador de dados. O `tests/test_detections.py` garante que toda detecção da biblioteca passa no `spl-lint` sem achados.
+Os testes cobrem o parser, o cron, as macros, a janela de tempo, cada regra, a nota e a CLI.
 
 ## Limitações
 
-- As detecções foram escritas para o formato de campos dos CSVs de exemplo. Em um ambiente real, ajuste índice, sourcetype e nomes de campo (ou mapeie para o CIM).
-- As quatro buscas foram executadas num Splunk Enterprise 10.2.1 contra os CSVs de exemplo e devolveram exatamente os cenários embutidos. O teste usou `makeresults` no lugar da primeira linha (índice e sourcetype), então a leitura real do índice e a extração de campos do seu ambiente não foram cobertas.
+- O linter analisa o texto da SPL e a configuração da busca. Ele não executa a busca nem consulta índices, então não sabe se um índice existe nem quanto dado ele devolve.
+- As regras são heurísticas: um achado indica um ponto a revisar, e nem todo `join` é um problema.
+- Cron de 5 campos apenas. Expressões fora desse formato viram o achado Q008.
+- Os testes automatizados rodam em Python 3.12 no GitHub Actions. O linter não foi testado contra um export de um ambiente grande e real.
 
 ## Licença
 
