@@ -1,0 +1,5 @@
+index=ex_auth sourcetype=ex:auth action=success
+| bin _time span=1h
+| stats count AS logins BY _time user
+| eventstats avg(logins) AS media stdev(logins) AS desvio BY user
+| where desvio>0 AND logins>media+3*desvio

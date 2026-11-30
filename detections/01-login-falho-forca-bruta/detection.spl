@@ -1,0 +1,4 @@
+index=ex_auth sourcetype=ex:auth action=failure
+| bin _time span=5m
+| stats count AS falhas dc(user) AS usuarios_distintos values(user) AS usuarios BY _time src_ip
+| where falhas>=10

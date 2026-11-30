@@ -1,0 +1,5 @@
+index=ex_auth sourcetype=ex:auth action=success
+| sort 0 user _time
+| streamstats current=f last(country) AS pais_anterior last(_time) AS t_anterior BY user
+| eval minutos=round((_time-t_anterior)/60,1)
+| where isnotnull(pais_anterior) AND country!=pais_anterior AND minutos<60

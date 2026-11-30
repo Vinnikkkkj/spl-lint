@@ -1,0 +1,5 @@
+index=ex_app sourcetype=ex:app:access
+| bin _time span=5m
+| stats count AS total count(eval(status>=500)) AS erros BY _time service
+| eval taxa_erro=round(100*erros/total,2)
+| where total>=50 AND taxa_erro>=5
