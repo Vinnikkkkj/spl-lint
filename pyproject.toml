@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "splunk-detection-toolkit"
+name = "spl-lint"
 version = "0.1.0"
 description = "Linter de SPL para buscas salvas e alertas do Splunk"
 readme = "README.md"

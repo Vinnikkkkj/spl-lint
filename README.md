@@ -1,6 +1,6 @@
-# splunk-detection-toolkit
+# spl-lint
 
-**`spl-lint`**: um linter de SPL para buscas salvas e alertas do Splunk. Ele acha problemas de performance, de agendamento e de lógica de alerta antes que virem incidente.
+**spl-lint** é um linter de SPL para buscas salvas e alertas do Splunk. Ele acha problemas de performance, de agendamento e de lógica de alerta antes que virem incidente.
 
 - Python puro, sem dependências. Precisa de Python 3.9 ou superior.
 - Lê uma busca avulsa ou o JSON da REST do Splunk com todas as suas buscas salvas.
