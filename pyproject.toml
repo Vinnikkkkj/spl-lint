@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "splunk-detection-toolkit"
+version = "0.1.0"
+description = "Linter de SPL e biblioteca de detecções com dados fictícios"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Vinicius Costa" }]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+spl-lint = "spl_lint.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
